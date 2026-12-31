@@ -1,0 +1,6 @@
+# personal / third-party files that must never be published
+portrait-original.jpg
+portrait.jpg
+portrait.js
+references/
+.DS_Store

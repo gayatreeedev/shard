@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<title>Shard — Sound options</title>
+<style>
+  :root { --ink: #111; --mute: #8a8a8a; --line: #cfcfcf; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink);
+    font-family: ui-monospace, "SF Mono", Menlo, "IBM Plex Mono", monospace; }
+  .logo { position: fixed; left: 28px; top: 25px; width: 22px; height: 22px; background: var(--ink); }
+  .meta { position: fixed; left: 64px; top: 24px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; line-height: 1.6; }
+  .meta span { color: var(--mute); }
+  main { max-width: 760px; margin: 0 auto; padding: 140px 28px 80px; }
+  h1 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; margin: 0 0 6px; }
+  .intro { font-size: 11px; letter-spacing: .04em; color: var(--mute); line-height: 1.6; margin: 0 0 36px; }
+  .row { display: grid; grid-template-columns: 36px 1fr auto; gap: 18px; align-items: start; padding: 22px 0;
+    border-top: 1px solid var(--line); }
+  .row:last-child { border-bottom: 1px solid var(--line); }
+  .num { font-size: 11px; color: var(--mute); letter-spacing: .08em; padding-top: 2px; }
+  .name { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display: flex; align-items: center; gap: 12px; }
+  .name small { font-weight: 400; font-size: 10px; color: var(--mute); }
+  .name canvas { width: 27px; height: 13px; opacity: 0; transition: opacity .2s; }
+  .row.playing .name canvas { opacity: 1; }
+  .desc { font-size: 11px; line-height: 1.6; letter-spacing: .03em; color: #444; margin-top: 6px; max-width: 46ch; }
+  .actions { display: flex; gap: 8px; }
+  .btn { font: inherit; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
+    background: #fff; border: 1px solid var(--ink); padding: 8px 12px; cursor: pointer; min-width: 64px; }
+  .btn:hover, .btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .btn.ghost { border-color: var(--line); color: var(--mute); }
+  .btn.ghost:hover { border-color: var(--ink); color: var(--ink); background: #fff; }
+  .btn.chosen { border-color: var(--ink); color: var(--ink); }
+  .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .back { display: inline-block; margin-top: 36px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink); }
+  @media (max-width: 720px) {
+    .logo { left: 16px; top: 18px; width: 18px; height: 18px; }
+    .meta { left: 44px; top: 16px; font-size: 10px; }
+    main { padding: 96px 16px 60px; }
+    .row { grid-template-columns: 28px 1fr; }
+    .actions { grid-column: 2; }
+    .btn { padding: 12px 16px; touch-action: manipulation; }
+  }
+</style>
+</head>
+<body>
+<div class="logo" aria-hidden="true"></div>
+<div class="meta"><b>Shard</b> / sound options<br /><span>the playlist</span></div>
+
+<main>
+  <h1>Sound options</h1>
+  <p class="intro">Each track is generated live in the browser, so there are no files and no licensing.
+    On the main page they play as a playlist: each time you turn SOUND [ON], the next track starts.</p>
+  <div id="list"></div>
+  <a class="back" href="index.html">← Back to the experiment</a>
+</main>
+
+<script src="music.js"></script>
+<script>
+(() => {
+  const list = document.getElementById("list");
+
+  Music.songs.forEach((song, i) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `
+      <div class="num">${String(i + 1).padStart(2, "0")}</div>
+      <div>
+        <div class="name">${song.name} <small>${song.bpm} BPM</small><canvas width="54" height="26"></canvas></div>
+        <div class="desc">${song.desc}</div>
+      </div>
+      <div class="actions">
+        <button class="btn play" aria-pressed="false">Play</button>
+      </div>`;
+    list.appendChild(row);
+  });
+  const rows = [...list.children];
+
+  function paint() {
+    rows.forEach((row, i) => {
+      const playing = Music.on && Music.song === i;
+      row.classList.toggle("playing", playing);
+      const b = row.querySelector(".play");
+      b.textContent = playing ? "Stop" : "Play"; b.setAttribute("aria-pressed", String(playing));
+    });
+  }
+  rows.forEach((row, i) => {
+    row.querySelector(".play").addEventListener("click", () => {
+      if (Music.on && Music.song === i) Music.stop();
+      else { Music.select(i); Music.start(); }
+      paint();
+    });
+  });
+  paint();
+
+  // dot meter on the playing row (same as the main page)
+  (function meter() {
+    const row = rows[Music.song], c = row.querySelector("canvas"), g = c.getContext("2d");
+    if (Music.on) {
+      const bins = Music.levels(), now = performance.now() / 1000, COLS = 9, ROWS = 5;
+      const sx = c.width / COLS, sy = c.height / ROWS, r = Math.min(sx, sy) * 0.3;
+      g.clearRect(0, 0, c.width, c.height);
+      for (let k = 0; k < COLS; k++) {
+        let lv = bins ? Math.min(1, 1.35 * bins[Math.round(1 + Math.pow(k / (COLS - 1), 1.7) * 58)] / 255) : 0;
+        lv = Math.max(lv, 0.18 + 0.12 * Math.sin(now * 3 + k));
+        for (let y = 0; y < ROWS; y++) {
+          g.fillStyle = Math.abs(y - (ROWS - 1) / 2) < lv * (ROWS / 2 + 0.4) ? "#111" : "#c9c9c9";
+          g.fillRect(Math.round(k * sx + sx / 2 - r), Math.round(y * sy + sy / 2 - r), Math.ceil(r * 2), Math.ceil(r * 2));
+        }
+      }
+    }
+    requestAnimationFrame(meter);
+  })();
+})();
+</script>
+</body>
+</html>
